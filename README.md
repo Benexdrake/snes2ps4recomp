@@ -158,7 +158,7 @@ longest frame.
 | 01.05 | replaced the wrong clock function, no change |
 | 01.06 | time from the time stamp counter instead of a system call on every sound chip access: 60 fps, no drops (PS4 Pro, Boost Mode) |
 | 01.07 | picture drawn on four threads; pixel-identical to one thread on the PC (3300 frames, 16:9); on the console 60 fps, 1.2 ms draw time per frame, about 4.7 ms of each frame idle (PS4 Pro) |
-| 01.08 | threaded drawing moved from the game project into this tool; clock reads of the framework's audio trace (one per sound sample) no longer a system call; not measured yet |
+| 01.08 | threaded drawing moved from the game project into this tool; clock reads of the framework's audio trace (one per sound sample) no longer a system call: 60 fps outdoors in rain, 16:9, about 4.5 ms of each frame idle (PS4 Pro, Boost Mode); late frames only in the first seconds after the start |
 
 ## Legal
 
