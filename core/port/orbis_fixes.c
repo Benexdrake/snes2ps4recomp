@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/time.h>
 #include <sys/stat.h>
 
 #define DATA ORBIS_DATA
@@ -12,18 +13,32 @@
 /* FreeBSD numbers CLOCK_MONOTONIC 4; musl passes Linux' 1, which the PS4
  * reads as CLOCK_VIRTUAL (CPU time of the process). */
 int __real_clock_gettime(clockid_t id, struct timespec *ts);
-uint64_t sceKernelReadTsc(void);
-uint64_t sceKernelGetTscFrequency(void);
 int __wrap_clock_gettime(clockid_t id, struct timespec *ts)
 {
-    if (id == 0) return __real_clock_gettime(0, ts);
-    /* The kernel clock is a system call, and the host asks for the time on
-     * every sound chip access: read the time stamp counter instead. */
-    static uint64_t hz;
-    if (!hz) hz = sceKernelGetTscFrequency();
-    uint64_t t = sceKernelReadTsc();
-    ts->tv_sec = (time_t)(t / hz);
-    ts->tv_nsec = (long)((t % hz) * 1000000000ull / hz);
+    return __real_clock_gettime(id == 0 ? 0 : 4, ts);
+}
+
+/* SDL's ticks and performance counter use gettimeofday, a system call here,
+ * and the host asks for the time on every sound chip access: take the wall
+ * clock once, then advance it with the time stamp counter. */
+uint64_t sceKernelReadTsc(void);
+uint64_t sceKernelGetTscFrequency(void);
+int __real_gettimeofday(struct timeval *tv, void *tz);
+int __wrap_gettimeofday(struct timeval *tv, void *tz)
+{
+    static uint64_t hz, tsc0, us0;
+    if (!hz) {
+        struct timeval base;
+        int rc = __real_gettimeofday(&base, tz);
+        if (rc) return rc;
+        us0 = (uint64_t)base.tv_sec * 1000000u + (uint64_t)base.tv_usec;
+        tsc0 = sceKernelReadTsc();
+        hz = sceKernelGetTscFrequency();
+    }
+    uint64_t d = sceKernelReadTsc() - tsc0;
+    uint64_t us = us0 + d / hz * 1000000u + d % hz * 1000000u / hz;
+    tv->tv_sec = (time_t)(us / 1000000u);
+    tv->tv_usec = (suseconds_t)(us % 1000000u);
     return 0;
 }
 
