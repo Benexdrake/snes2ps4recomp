@@ -102,9 +102,8 @@ static void *run_game(void *unused)
 int __wrap_main(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    mkdir("/data/recompdev", 0777);
-    mkdir(DATA, 0777);
-    mkdir(DATA "/saves", 0777);
+    char saves[] = DATA "/saves/";
+    make_parents(saves);             /* creates every folder on the way */
     unlink(DATA "/boot.txt");
 
     /* stdout/stderr -> log file, see orbis_fixes.c */
