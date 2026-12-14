@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 #include <sys/time.h>
+#include <unistd.h>
 #include <sys/stat.h>
 
 #define DATA ORBIS_DATA
@@ -40,6 +41,15 @@ int __wrap_gettimeofday(struct timeval *tv, void *tz)
     tv->tv_sec = (time_t)(us / 1000000u);
     tv->tv_usec = (suseconds_t)(us % 1000000u);
     return 0;
+}
+
+/* musl counts processors with a Linux system call. A game gets at least six
+ * cores; the render workers use up to four. */
+long __real_sysconf(int name);
+long __wrap_sysconf(int name)
+{
+    if (name == _SC_NPROCESSORS_ONLN) return 6;
+    return __real_sysconf(name);
 }
 
 /* musl's getcwd/realpath/freopen are stubs or depend on Linux syscalls. */

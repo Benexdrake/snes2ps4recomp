@@ -122,6 +122,16 @@ int __wrap_main(int argc, char **argv)
     /* rewind copies the whole machine (1.2 MB) ten times a second: too much
      * for the console's CPU */
     setenv("SNESRECOMP_REWIND", "0", 1);
+    /* Threaded PPU drawing: print the draw time to the log. A file
+     * DATA/threads.txt (one number, 1 = single-threaded) overrides the count,
+     * to compare on the console. */
+    setenv("SNESRECOMP_PPU_STATS", "1", 1);
+    FILE *tf = fopen(DATA "/threads.txt", "r");
+    if (tf) {
+        char n[8] = "";
+        if (fscanf(tf, "%7[0-9]", n) == 1) setenv("SNESRECOMP_RENDER_WORKERS", n, 1);
+        fclose(tf);
+    }
     orbis_menu_load();
 
     pthread_attr_t attr;

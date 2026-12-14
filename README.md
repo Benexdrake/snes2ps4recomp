@@ -91,6 +91,15 @@ instrumentation and runs `games/<game>/pgo-script.txt` without a window. Put a
 save state of your own there as `pgo-state.sav` (from the console:
 `saves/save0.sav`), so the profile covers real gameplay.
 
+**Several cores.** The beam frame driver can draw the SNES picture in bands on
+up to four threads: each band gets its own copy of the PPU and replays the
+frame's register writes. This is a framework patch the game project carries
+(`alttp-recomp/patches/snesrecomp-ppu-threads.patch`), and it is portable: on a
+PC, `SNESRECOMP_PPU_STATS=2` redraws every frame on one thread and counts
+differing frames, `SNESRECOMP_RENDER_WORKERS=1` turns threading off. On the
+console the same count can be put in `threads.txt` in the data folder, and the
+log prints the draw time (`[ppu] ...`).
+
 On a PS4 Pro, turn on **Boost Mode** (system settings, System): it raises the CPU
 clock for apps like this one.
 
@@ -122,8 +131,8 @@ desktop OpenGL presenter are left out.
 | Pad as SDL controller events, shortcuts, menu | `core/port/orbis_pad.c` |
 | Workarounds for the PS4 toolkit (clock, `stat`, `getcwd`, `memcmp`, TLS) | `core/port/orbis_fixes.c` and others |
 
-Everything is hooked with `ld --wrap`, so the framework is neither changed nor
-copied. Shortcuts reach the host as its own keyboard keys (F1 to F11, Tab,
+The PS4 port is hooked with `ld --wrap`, so it neither changes nor copies the
+framework (threaded drawing is a patch of the game project, see Speed). Shortcuts reach the host as its own keyboard keys (F1 to F11, Tab,
 Ctrl+R).
 
 The log is in `/data/recompdev/snes/<game>/log.txt` (FTP port 2121), start
@@ -138,7 +147,10 @@ longest frame.
 | 01.01 | runs, about 45 fps: the CPU is the limit, most of the game runs in the 65816 interpreter |
 | 01.02 | scripted profile (PGO), link-time optimisation, faster interpreter ROM reads: 59.4 fps in calm play, still drops on heavy moments (leaving a building, opening a chest) |
 | 01.03 | rewind off: better, slight drops outdoors (58 to 59 fps) |
-| 01.04 | cheaper thread-local access, PIE code, profiler names the callers of system calls; not measured yet |
+| 01.04 | cheaper thread-local access, PIE code, profiler names the callers of system calls; about 55 fps at the lowest, walking outdoors |
+| 01.05 | replaced the wrong clock function, no change |
+| 01.06 | time from the time stamp counter instead of a system call on every sound chip access: 60 fps, no drops (PS4 Pro, Boost Mode) |
+| 01.07 | picture drawn on four threads; pixel-identical to one thread on the PC (3300 frames, 16:9), not measured on the console yet |
 
 ## Legal
 

@@ -4,7 +4,7 @@ W="$PS4R_WORK"
 T="${OO_PS4_TOOLCHAIN:-$HOME/.local/share/openorbis-0.5.4/x/OpenOrbis/PS4Toolchain}"
 TW="$(cygpath -m "$T")"
 export PATH="$HOME/.local/share/retcomm/toolchains/cmake-clang-v1/1.0.14/bin:$PATH"
-WRAP="main clock_gettime gettimeofday getcwd realpath malloc calloc realloc freopen _write write _writev memcmp stat lstat fstat fopen open mkdir rename remove unlink rmdir access opendir nanosleep SDL_Delay"
+WRAP="main sysconf clock_gettime gettimeofday getcwd realpath malloc calloc realloc freopen _write write _writev memcmp stat lstat fstat fopen open mkdir rename remove unlink rmdir access opendir nanosleep SDL_Delay"
 # window, renderer and textures: port/orbis_video.c
 for f in SetRenderDrawColor RenderClear RenderFillRect RenderCopy RenderPresent CreateTexture DestroyTexture \
          UpdateTexture LockTexture UnlockTexture SetTextureBlendMode QueryTexture CreateWindow DestroyWindow \
