@@ -91,14 +91,21 @@ instrumentation and runs `games/<game>/pgo-script.txt` without a window. Put a
 save state of your own there as `pgo-state.sav` (from the console:
 `saves/save0.sav`), so the profile covers real gameplay.
 
-**Several cores.** The beam frame driver can draw the SNES picture in bands on
-up to four threads: each band gets its own copy of the PPU and replays the
-frame's register writes. This is a framework patch the game project carries
-(`alttp-recomp/patches/snesrecomp-ppu-threads.patch`), and it is portable: on a
-PC, `SNESRECOMP_PPU_STATS=2` redraws every frame on one thread and counts
-differing frames, `SNESRECOMP_RENDER_WORKERS=1` turns threading off. On the
-console the same count can be put in `threads.txt` in the data folder, and the
-log prints the draw time (`[ppu] ...`).
+**Several cores.** For every game on the framework's beam frame driver the
+SNES picture is drawn in bands on up to four threads: each band gets its own
+copy of the PPU and replays the frame's register writes. It is a small framework
+patch (`core/patches/ppu-threads.patch`) that `build` applies to copies under
+`work/`; the game needs nothing and its project stays untouched. If the patch
+does not fit a game's framework version, `build` says so and draws on one
+thread. The log prints the draw time (`[ppu] ...`), and a number in
+`threads.txt` in the data folder sets the thread count (1 = off) to compare.
+To check the picture on a PC, apply the patch to a framework checkout, build the
+game with `render_workers.c` and `SNESRECOMP_PPU_WORKERS=1`, and run with
+`SNESRECOMP_PPU_STATS=2`: every frame is redrawn on one thread and differences
+are counted.
+
+The CPU and sound emulation stay on one core: they wait on each other too often
+to split.
 
 On a PS4 Pro, turn on **Boost Mode** (system settings, System): it raises the CPU
 clock for apps like this one.
@@ -132,7 +139,7 @@ desktop OpenGL presenter are left out.
 | Workarounds for the PS4 toolkit (clock, `stat`, `getcwd`, `memcmp`, TLS) | `core/port/orbis_fixes.c` and others |
 
 The PS4 port is hooked with `ld --wrap`, so it neither changes nor copies the
-framework (threaded drawing is a patch of the game project, see Speed). Shortcuts reach the host as its own keyboard keys (F1 to F11, Tab,
+framework (threaded drawing patches copies of two framework files, see Speed). Shortcuts reach the host as its own keyboard keys (F1 to F11, Tab,
 Ctrl+R).
 
 The log is in `/data/recompdev/snes/<game>/log.txt` (FTP port 2121), start
@@ -150,7 +157,8 @@ longest frame.
 | 01.04 | cheaper thread-local access, PIE code, profiler names the callers of system calls; about 55 fps at the lowest, walking outdoors |
 | 01.05 | replaced the wrong clock function, no change |
 | 01.06 | time from the time stamp counter instead of a system call on every sound chip access: 60 fps, no drops (PS4 Pro, Boost Mode) |
-| 01.07 | picture drawn on four threads; pixel-identical to one thread on the PC (3300 frames, 16:9), not measured on the console yet |
+| 01.07 | picture drawn on four threads; pixel-identical to one thread on the PC (3300 frames, 16:9); on the console 60 fps, 1.2 ms draw time per frame, about 4.7 ms of each frame idle (PS4 Pro) |
+| 01.08 | threaded drawing moved from the game project into this tool; clock reads of the framework's audio trace (one per sound sample) no longer a system call; not measured yet |
 
 ## Legal
 

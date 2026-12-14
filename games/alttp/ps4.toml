@@ -6,7 +6,7 @@ rom     = "C:/Roms/Legend of Zelda, The - A Link to the Past (Germany).sfc"
 title      = "A Link to the Past Recomp"
 title_id   = "RCDS00001"
 content_id = "IV0000-RCDS00001_00-ALTTPRECOMP00000"
-version    = "01.07"
+version    = "01.08"
 cover      = "cover.jpg"        # home screen icon and background (optional)
 
 # In-game menu (touch pad + L3). Labels: capitals, digits, / - : * + < > only.

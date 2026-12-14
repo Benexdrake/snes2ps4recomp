@@ -1,0 +1,194 @@
+Draw the SNES picture on several cores (snesrecomp beam frame driver). Applied
+by core/compile.py to copies under work/; the game project stays untouched.
+diff --git a/runner/src/beam_frame_driver.c b/runner/src/beam_frame_driver.c
+--- a/runner/src/beam_frame_driver.c
++++ b/runner/src/beam_frame_driver.c
+@@ -24,6 +24,12 @@
+ #include "snes/sa1.h"
+ #include "snes/snes.h"
+ #include "snes/superfx.h"
++#if SNESRECOMP_PPU_WORKERS
++#include <stdio.h>
++#include <string.h>
++#include <time.h>
++#include "render_workers.h"
++#endif
+ 
+ extern CpuState g_cpu;
+ extern Ppu *g_ppu;
+@@ -490,8 +496,114 @@ void snes_beam_frame_driver_run_frame(void) {
+   }
+ }
+ 
+-void snes_beam_frame_driver_draw_ppu_frame(void) {
++#if SNESRECOMP_PPU_WORKERS
++/* Threaded drawing. The CPU half of the frame is over and the picture is a
++ * pure replay of the raster journal, so the screen splits into bands: each
++ * band gets a copy of the PPU, replays the journal on it and renders only its
++ * own lines. SNESRECOMP_RENDER_WORKERS=1 keeps the single-threaded path,
++ * SNESRECOMP_PPU_STATS=1 prints draw times, =2 also redraws every field on one
++ * thread and counts fields whose pixels differ. */
++enum { kBfdLines = 224, kBfdBands = 4 };
++typedef struct BfdBand { Ppu *ppu; int first, last, next; } BfdBand;
++
++static void draw_bands(void *context, size_t begin, size_t end, unsigned slot) {
++  BfdBand *bands = (BfdBand *)context;
++  (void)slot;
++  for (size_t b = begin; b < end; b++) {
++    BfdBand *band = &bands[b];
++    for (int line = 1; line <= band->last; line++) {
++      ppu_rasterApplyLineFrom(band->ppu, line - 1, &band->next);
++      if (line >= band->first)
++        ppu_renderRasterLine(band->ppu, line);
++    }
++  }
++}
++
++static bool draw_frame_threaded(void) {
++  static SnesRenderWorkers *pool;
++  static Ppu *copies[kBfdBands - 1];
++  static bool tried;
++  BfdBand bands[kBfdBands];
++  if (!tried) {
++    tried = true;
++    pool = SnesRenderWorkersCreate(0);
++    for (int i = 0; pool && i < kBfdBands - 1; i++)
++      if (!(copies[i] = (Ppu *)malloc(sizeof(Ppu)))) pool = NULL;
++    fprintf(stderr, "[ppu] drawing on %u thread(s)\n", SnesRenderWorkersCount(pool));
++  }
++  int n = (int)SnesRenderWorkersCount(pool);
++  if (n > kBfdBands) n = kBfdBands;
++  /* Consumers that collect per line on the one PPU stay single-threaded. */
++  if (n < 2 || g_ppu->hdFrame || g_ppu->hdCapture || g_ppu->wsMode2CaptureLayer)
++    return false;
++
++  ppu_rasterRenderBegin(g_ppu);
++  /* Vblank's uploads and register writes, once, before the copies. */
++  int next = 0;
++  ppu_rasterApplyLineFrom(g_ppu, 0, &next);
++  for (int i = 0; i < n; i++) {
++    bands[i].ppu = i ? copies[i - 1] : g_ppu;
++    bands[i].first = 1 + kBfdLines * i / n;
++    bands[i].last = kBfdLines * (i + 1) / n;
++    bands[i].next = next;
++    if (i) memcpy(copies[i - 1], g_ppu, sizeof(Ppu));
++  }
++  const uint8_t src = g_ppu_wlog_src;
++  g_ppu_wlog_src = kPpuWlogReplay;  /* shared flag: hold it while bands replay */
++  SnesRenderWorkersRun(pool, (size_t)n, 1, draw_bands, bands);
++  g_ppu_wlog_src = src;
++  for (int i = 1; i < n; i++) {
++    for (int y = 0; y < 240; y++) g_ppu->hiresLines[y] |= bands[i].ppu->hiresLines[y];
++    g_ppu->hiresAny |= bands[i].ppu->hiresAny;
++  }
++  ppu_rasterRenderEnd(g_ppu);
++  return true;
++}
++#endif
++
++static void draw_frame(void) {
++#if SNESRECOMP_PPU_WORKERS
++  static int stats = -1;
++  static unsigned fields, differing;
++  static double total;
++  if (stats < 0) {
++    const char *e = getenv("SNESRECOMP_PPU_STATS");
++    stats = e ? atoi(e) : 0;
++  }
++  struct timespec t0, t1;
++  if (stats) timespec_get(&t0, TIME_UTC);
++  if (!ppu_rasterReplayReady() || !draw_frame_threaded()) {
++    snes_beam_frame_driver_draw_ppu_frame_observed(NULL, NULL);
++    if (!stats) return;
++  }
++  if (!stats) return;
++  timespec_get(&t1, TIME_UTC);
++  total += (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
++  if (stats > 1 && g_ppu->renderBuffer) {
++    const size_t size = (size_t)g_ppu->renderPitch * kBfdLines;
++    static uint8_t *copy;
++    static size_t cap;
++    if (cap < size) { free(copy); copy = (uint8_t *)malloc(size); cap = copy ? size : 0; }
++    if (copy) {
++      memcpy(copy, g_ppu->renderBuffer, size);
++      snes_beam_frame_driver_draw_ppu_frame_observed(NULL, NULL);
++      if (memcmp(copy, g_ppu->renderBuffer, size)) differing++;
++    }
++  }
++  if (++fields % 300 == 0) {
++    fprintf(stderr, "[ppu] %u fields, width %u, draw %.3f ms avg", fields,
++            256u + 2u * g_ppu->extraLeftRight, total / 300);
++    if (stats > 1) fprintf(stderr, ", %u differ from one thread", differing);
++    fprintf(stderr, "\n");
++    total = 0;
++  }
++#else
+   snes_beam_frame_driver_draw_ppu_frame_observed(NULL, NULL);
++#endif
++}
++
++void snes_beam_frame_driver_draw_ppu_frame(void) {
++  draw_frame();
+ }
+ 
+ void snes_beam_frame_driver_draw_ppu_frame_observed(
+diff --git a/runner/src/snes/ppu.c b/runner/src/snes/ppu.c
+--- a/runner/src/snes/ppu.c
++++ b/runner/src/snes/ppu.c
+@@ -4038,7 +4038,7 @@ static void raster_replay(Ppu *ppu, uint16_t reg, uint8_t val) {
+   g_ppu_wlog_src = saved_src;
+ }
+ 
+-void ppu_rasterApplyLine(Ppu *ppu, int line) {
++void ppu_rasterApplyLineFrom(Ppu *ppu, int line, int *next) {
+   const PpuRasterField *f = s_raster_render;
+   uint16_t limit;
+   if (!s_raster_armed || !f || line < 0) return;
+@@ -4048,22 +4048,28 @@ void ppu_rasterApplyLine(Ppu *ppu, int line) {
+    * applies it from the line the host names on. Replaying through ppu_write
+    * keeps the write-twice latch semantics: the latches were restored to the
+    * field's start, and handlers write the two bytes in pairs. */
+-  while (s_raster_next < f->count && f->e[s_raster_next].key <= limit) {
+-    const uint16_t reg = f->e[s_raster_next].reg;
+-    const uint8_t val = f->e[s_raster_next].val;
++  while (*next < f->count && f->e[*next].key <= limit) {
++    const uint16_t reg = f->e[*next].reg;
++    const uint8_t val = f->e[*next].val;
+     if (reg == 0x420C) {
+       /* Not ours to apply — HDMA lives in the DMA unit and enabling a channel
+        * mid-frame also has to (re)start its table. Hand it to the host, which
+        * owns the render loop and calls dma_initHdma/dma_doHdma. */
+-      s_raster_hdmaen = val;
+-      s_raster_hdmaen_pending = 1;
++      if (next == &s_raster_next) {
++        s_raster_hdmaen = val;
++        s_raster_hdmaen_pending = 1;
++      }
+     } else {
+       raster_replay(ppu, reg, val);
+     }
+-    s_raster_next++;
++    ++*next;
+   }
+ }
+ 
++void ppu_rasterApplyLine(Ppu *ppu, int line) {
++  ppu_rasterApplyLineFrom(ppu, line, &s_raster_next);
++}
++
+ /* The render reconstructed the completed field. Writes the guest has made
+  * since that field ended -- a CPU half that ran past V=225 -- are still in
+  * the recording journal: put them back, so the guest resumes with the
+diff --git a/runner/src/snes/ppu.h b/runner/src/snes/ppu.h
+--- a/runner/src/snes/ppu.h
++++ b/runner/src/snes/ppu.h
+@@ -662,6 +662,9 @@ void ppu_rasterRenderEnd(Ppu *ppu);
+ int  ppu_rasterTakeHdmaen(uint8_t *out);
+ void ppu_rasterRecord(uint16_t reg, uint16_t line, uint8_t val);
+ void ppu_rasterApplyLine(Ppu *ppu, int line);
++/* Same replay for a copy of the PPU, with the caller's own journal position
++ * (threaded drawing: every band replays the field on its own copy). */
++void ppu_rasterApplyLineFrom(Ppu *ppu, int line, int *next);
+ /* Called by the beam walk when it reaches V=225. */
+ void ppu_rasterFieldBoundary(void);
+ /* Disarm, for a machine rebuild (session reset). */

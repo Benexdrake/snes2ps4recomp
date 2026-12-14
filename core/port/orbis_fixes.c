@@ -14,16 +14,24 @@
 /* FreeBSD numbers CLOCK_MONOTONIC 4; musl passes Linux' 1, which the PS4
  * reads as CLOCK_VIRTUAL (CPU time of the process). */
 int __real_clock_gettime(clockid_t id, struct timespec *ts);
+uint64_t sceKernelReadTsc(void);
+uint64_t sceKernelGetTscFrequency(void);
 int __wrap_clock_gettime(clockid_t id, struct timespec *ts)
 {
-    return __real_clock_gettime(id == 0 ? 0 : 4, ts);
+    if (id == 0) return __real_clock_gettime(0, ts);
+    /* The kernel clock is a system call, and the framework's audio trace reads
+     * it for every sound sample: use the time stamp counter. */
+    static uint64_t hz;
+    if (!hz) hz = sceKernelGetTscFrequency();
+    uint64_t t = sceKernelReadTsc();
+    ts->tv_sec = (time_t)(t / hz);
+    ts->tv_nsec = (long)((t % hz) * 1000000000ull / hz);
+    return 0;
 }
 
 /* SDL's ticks and performance counter use gettimeofday, a system call here,
  * and the host asks for the time on every sound chip access: take the wall
  * clock once, then advance it with the time stamp counter. */
-uint64_t sceKernelReadTsc(void);
-uint64_t sceKernelGetTscFrequency(void);
 int __real_gettimeofday(struct timeval *tv, void *tz);
 int __wrap_gettimeofday(struct timeval *tv, void *tz)
 {

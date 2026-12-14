@@ -1,6 +1,6 @@
 """Compiles one game for Orbis from the source list of the PC project.
 Started by snes2ps4.py, which passes the game settings in PS4R_* variables."""
-import hashlib, os, re, shlex, subprocess, sys
+import hashlib, os, re, shlex, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
@@ -36,6 +36,52 @@ ORBIS = ["-DSNES_ORBIS=1", "-D_GNU_SOURCE", "-D_BSD_SOURCE",
 COMMON = ["--target=x86_64-pc-freebsd12-elf", "-fPIE", "-funwind-tables", "-femulated-tls", "-march=btver2",
           "-O3", "-flto=full", "-DNDEBUG", "-ffp-contract=off", "-isysroot", T, *ORBIS,
           "-I" + HERE + "/compat", "-isystem", T + "/include/SDL2", "-include", "orbis_compat.h"]
+
+
+
+def threaded_ppu():
+    """Draw the picture on several cores (patches/ppu-threads.patch), for games
+    on the framework's beam frame driver. The PC project is only read: the
+    patch goes into copies of the framework files under work/."""
+    driver = next((s for s in RULES if s.endswith("/runner/src/beam_frame_driver.c")), None)
+    ppu = next((s for s in RULES if s.endswith("/runner/src/snes/ppu.c")), None)
+    if not driver or not ppu:
+        print("threaded drawing: not available, the game does not use the beam frame driver")
+        return
+    src = driver.rsplit("/", 1)[0]
+    files = ["beam_frame_driver.c", "snes/ppu.c", "snes/ppu.h"]
+    patch = HERE + "/patches/ppu-threads.patch"
+    tmp, copy = WORK + "/framework.new", WORK + "/framework"
+    shutil.rmtree(tmp, ignore_errors=True)
+    for f in files:
+        os.makedirs(os.path.dirname(tmp + "/runner/src/" + f), exist_ok=True)
+        shutil.copy2(src + "/" + f, tmp + "/runner/src/" + f)
+    # the copies sit inside this repository's work/ folder: keep git from using it
+    git = dict(os.environ, GIT_CEILING_DIRECTORIES=WORK)
+    apply = ["git", "apply", "--ignore-whitespace", patch]
+    r = subprocess.run(apply, cwd=tmp, env=git, capture_output=True, text=True)
+    if r.returncode and subprocess.run(apply + ["--reverse", "--check"], cwd=tmp, env=git, capture_output=True).returncode:
+        print("threaded drawing: not available, the patch does not fit this framework version")
+        print(r.stderr.strip())
+        return
+    for f in files:                       # rewrite only what changed (rebuild times)
+        old, new = copy + "/runner/src/" + f, tmp + "/runner/src/" + f
+        if not os.path.exists(old) or open(old, "rb").read() != open(new, "rb").read():
+            os.makedirs(os.path.dirname(old), exist_ok=True)
+            shutil.copyfile(new, old)
+    shutil.rmtree(tmp)
+    for orig, f in ((driver, files[0]), (ppu, files[1])):
+        d, i = RULES.pop(orig)
+        d = d + ["-DSNESRECOMP_PPU_WORKERS=1"] if "-DSNESRECOMP_PPU_WORKERS=1" not in d else d
+        # the patched header first: other framework headers include the original
+        RULES[copy + "/runner/src/" + f] = (d, i + ["-I" + src, "-I" + src + "/snes",
+                                                   "-include", copy + "/runner/src/snes/ppu.h"])
+    workers = src + "/render_workers.c"
+    RULES.setdefault(workers, RULES[copy + "/runner/src/beam_frame_driver.c"])
+    print("threaded drawing: on")
+
+
+threaded_ppu()
 
 port = [HERE + "/port/" + f for f in sorted(os.listdir(HERE + "/port")) if f.endswith(".c")]
 port += [WORK + "/gen/" + f for f in sorted(os.listdir(WORK + "/gen")) if f.endswith(".c")]
