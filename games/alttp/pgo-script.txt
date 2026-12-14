@@ -1,0 +1,37 @@
+# Profile run for A Link to the Past (snes2ps4.py alttp pgo). It starts from
+# pgo-state.sav if there is one; without it the run goes through intro and menus.
+# Syntax: wait <frames> / press <buttons> <frames> / quit
+wait 120
+press start 4
+wait 120
+press a 4
+wait 120
+press right 120
+press up 120
+press left 180
+press down 180
+press b 10
+wait 30
+press down+right 150
+press up+left 150
+press start 4
+wait 120
+press right 4
+wait 30
+press down 4
+wait 30
+press start 4
+wait 90
+press x 4
+wait 150
+press x 4
+wait 90
+press down 240
+press right 240
+press up 240
+press left 240
+press b 10
+wait 20
+press y 10
+wait 600
+quit

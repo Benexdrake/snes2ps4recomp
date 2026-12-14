@@ -19,7 +19,7 @@ PC project is only read; everything that gets generated lands in `work/<game>/`.
 
 | Game | PC project | Status |
 |---|---|---|
-| A Link to the Past (Germany) | [ALinkToThePast-Recomp](https://github.com/Benexdrake/ALinkToThePast-Recomp) | 01.01 built, not yet confirmed running |
+| A Link to the Past (Germany) | [ALinkToThePast-Recomp](https://github.com/Benexdrake/ALinkToThePast-Recomp) | Runs; 45 fps in 01.01, 01.02 (speed-up) to be measured |
 
 ## Download
 
@@ -66,6 +66,7 @@ Select (sent when you let go).
 
 ```bash
 cd snes2ps4recomp
+python snes2ps4.py alttp pgo        # once: record a profile (optional, much faster game)
 python snes2ps4.py alttp            # build + pkg
 python snes2ps4.py alttp ref build  # again, after the PC project's file list changed
 python snes2ps4.py alttp build --all   # after a header changed
@@ -78,6 +79,19 @@ it there:
 export MSYS_NO_PATHCONV=1      # Git Bash: keep /data/... as it is
 python tools/ps4.py put work/alttp/<content id>.pkg /data/pkg/<NAME>.pkg
 ```
+
+## Speed
+
+A game whose recompiled code is small runs mostly in the interpreter, which is
+heavy for the console's CPU. Three things help, none of them changes the
+framework: the framework's faster ROM read path (`SNESRECOMP_INTERP_READ_IMPL=FUSED`),
+link-time optimisation and a profile. `pgo` builds the PC project with
+instrumentation and runs `games/<game>/pgo-script.txt` without a window. Put a
+save state of your own there as `pgo-state.sav` (from the console:
+`saves/save0.sav`), so the profile covers real gameplay.
+
+To measure: `python tools/ps4.py prof 5`, and the `orbis: shown ...` lines of
+the log.
 
 ## Adding a game
 
@@ -117,10 +131,8 @@ longest frame.
 | Version | Result on the console |
 |---|---|
 | 01.00 | black screen: the host asked for the `opengles2` render driver and stopped; mods could not be loaded (relative paths are rejected) |
-| 01.01 | both fixed, **not yet run** |
-
-Still to be checked: picture, sound, speed, pad mapping, menu, save states,
-cheat.
+| 01.01 | runs, about 45 fps: the CPU is the limit, most of the game runs in the 65816 interpreter |
+| 01.02 | scripted profile (PGO), link-time optimisation, faster interpreter ROM reads; **speed not measured yet** |
 
 ## Legal
 

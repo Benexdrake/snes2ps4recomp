@@ -341,6 +341,25 @@ void orbis_video_menu(const uint32_t *image, int w, int h)
     pthread_mutex_unlock(&s_vlock);
 }
 
+/* Time the game thread spends sleeping, to tell waiting from working. */
+static uint64_t s_sleep_tsc;
+static __thread int s_main;
+void __real_SDL_Delay(Uint32 ms);
+void __wrap_SDL_Delay(Uint32 ms)
+{
+    uint64_t t = sceKernelReadTsc();
+    __real_SDL_Delay(ms);
+    if (s_main) s_sleep_tsc += sceKernelReadTsc() - t;
+}
+int __real_nanosleep(const struct timespec *a, struct timespec *b);
+int __wrap_nanosleep(const struct timespec *a, struct timespec *b)
+{
+    uint64_t t = sceKernelReadTsc();
+    int rc = __real_nanosleep(a, b);
+    if (s_main) s_sleep_tsc += sceKernelReadTsc() - t;
+    return rc;
+}
+
 /* Hands the recorded frame to the worker; waits only if it is still busy. */
 void __wrap_SDL_RenderPresent(SDL_Renderer *r)
 {
@@ -373,6 +392,7 @@ void __wrap_SDL_RenderPresent(SDL_Renderer *r)
     s_rec->n = 0;
     s_rec->used = 0;
     s_shown++;
+    s_main = 1;
 
     static uint64_t mark, frames;
     uint64_t now = sceKernelReadTsc(), f = sceKernelGetTscFrequency();
@@ -387,10 +407,11 @@ void __wrap_SDL_RenderPresent(SDL_Renderer *r)
     }
     if (now - mark >= 5 * f) {
         double per = 1000.0 / (double)f / (double)frames;
-        printf("orbis: shown %llu in 5s, late %llu, worst %.1f ms, dropped %llu, video thread %.1f ms, wait %.1f ms\n",
+        printf("orbis: shown %llu in 5s, late %llu, worst %.1f ms, dropped %llu, video thread %.1f ms, wait %.1f ms, game thread sleeps %.1f ms\n",
                (unsigned long long)frames, (unsigned long long)late, (double)worst * 1000.0 / (double)f,
                (unsigned long long)dropped, __atomic_exchange_n(&s_blit_tsc, 0, __ATOMIC_RELAXED) * per,
-               s_wait_tsc * per);
+               s_wait_tsc * per, s_sleep_tsc * per);
+        s_sleep_tsc = 0;
         late = worst = dropped = 0;
         s_wait_tsc = frames = 0;
         mark = now;

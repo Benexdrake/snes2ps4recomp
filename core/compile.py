@@ -34,12 +34,16 @@ for m in re.finditer(r"\nbuild \S+\.obj: (?:C|CXX)_COMPILER\S* (.+?)(?= \||\n)[^
 ORBIS = ["-DSNES_ORBIS=1", "-D_GNU_SOURCE", "-D_BSD_SOURCE",
          *("-DORBIS_%s=\"%s\"" % (k, os.environ["PS4R_" + k]) for k in ("DATA", "NAME"))]
 COMMON = ["--target=x86_64-pc-freebsd12-elf", "-fPIC", "-funwind-tables", "-femulated-tls", "-march=btver2",
-          "-O3", "-DNDEBUG", "-ffp-contract=off", "-isysroot", T, *ORBIS,
+          "-O3", "-flto=full", "-DNDEBUG", "-ffp-contract=off", "-isysroot", T, *ORBIS,
           "-I" + HERE + "/compat", "-isystem", T + "/include/SDL2", "-include", "orbis_compat.h"]
 
 port = [HERE + "/port/" + f for f in sorted(os.listdir(HERE + "/port")) if f.endswith(".c")]
 port += [WORK + "/gen/" + f for f in sorted(os.listdir(WORK + "/gen")) if f.endswith(".c")]
 SOURCES = list(RULES) + port
+# profile of a scripted PC run (snes2ps4.py <game> pgo), optional
+PROFILE = WORK + "/game.profdata"
+if os.path.exists(PROFILE):
+    COMMON += ["-fprofile-instr-use=" + PROFILE, "-Wno-profile-instr-unprofiled", "-Wprofile-instr-out-of-date"]
 
 
 def obj(src):
@@ -48,11 +52,14 @@ def obj(src):
 
 def one(src):
     o = obj(src)
-    if "--all" not in sys.argv and os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(src):
+    newest = max(os.path.getmtime(p) for p in (src, __file__, PROFILE, WORK + "/ref/build.ninja") if os.path.exists(p))
+    if "--all" not in sys.argv and os.path.exists(o) and os.path.getmtime(o) > newest:
         return None
     d, i = RULES.get(src, ([], []))
     cpp = src.endswith(".cpp")
     cmd = [LLVM + ("/clang++" if cpp else "/clang")] + COMMON + d + i
+    if src.endswith("/orbis_emutls.c"):     # called by code the linker generates: must not be LTO
+        cmd.remove("-flto=full")
     cmd += ["-std=gnu++20", "-fexceptions", "-isystem", T + "/include/c++/v1"] if cpp else ["-std=gnu11"]
     cmd += ["-isystem", T + "/include", "-c", src, "-o", o]
     r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
