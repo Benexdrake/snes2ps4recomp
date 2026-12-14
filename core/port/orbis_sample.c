@@ -7,6 +7,9 @@
 #include <orbis/libkernel.h>
 
 #define WORDS 64
+/* FreeBSD context: the stack pointer follows the instruction pointer (word 28) */
+#define SP_WORD 31
+#define STACK_WORDS 16      /* stored in the last words of each sample */
 int32_t sceKernelInstallExceptionHandler(int32_t signum, void (*handler)(int, void *));
 int sceKernelRaiseException(void *thread, int signum);
 
@@ -22,7 +25,11 @@ static void handler(int sig, void *context)
     (void)sig;
     uint32_t n = s_count;
     if (n < s_max) {
-        memcpy(s_buf + (size_t)n * WORDS, context, WORDS * 8);
+        uint64_t *out = s_buf + (size_t)n * WORDS;
+        memcpy(out, context, WORDS * 8);
+        /* top of the stack: names the caller of a sample inside a system library */
+        const uint64_t *sp = (const uint64_t *)out[SP_WORD];
+        if (sp) memcpy(out + WORDS - STACK_WORDS, sp, STACK_WORDS * 8);
         s_count = n + 1;
     }
 }

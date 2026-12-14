@@ -82,9 +82,16 @@ def prof(ms, elf):
     share = [sum(lo <= q[s * 64 + i] < hi for s in range(count)) / count for i in range(64)]
     slot = max(range(64), key=lambda i: (share[i], len({q[s * 64 + i] for s in range(count)})))
     hits = collections.Counter()
+    def name_of(a):
+        return syms[bisect.bisect_right(addrs, a - base) - 1][1]
     for s in range(count):
         pc = q[s * 64 + slot]
-        hits[syms[bisect.bisect_right(addrs, pc - base) - 1][1] if lo <= pc < hi else "(outside the program)"] += 1
+        if lo <= pc < hi:
+            hits[name_of(pc)] += 1
+            continue
+        # in a system library: the first return address on the stack says who called
+        caller = next((a for a in q[s * 64 + 48:s * 64 + 64] if lo <= a < hi), None)
+        hits["(system, called from %s)" % name_of(caller) if caller else "(system)"] += 1
     print("samples %d, context slot %d (%.0f%% code)" % (count, slot, share[slot] * 100))
     for name, n in hits.most_common(30):
         print("%5.1f%%  %s" % (100.0 * n / count, name))

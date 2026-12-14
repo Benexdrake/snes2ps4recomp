@@ -33,7 +33,7 @@ for m in re.finditer(r"\nbuild \S+\.obj: (?:C|CXX)_COMPILER\S* (.+?)(?= \||\n)[^
 
 ORBIS = ["-DSNES_ORBIS=1", "-D_GNU_SOURCE", "-D_BSD_SOURCE",
          *("-DORBIS_%s=\"%s\"" % (k, os.environ["PS4R_" + k]) for k in ("DATA", "NAME"))]
-COMMON = ["--target=x86_64-pc-freebsd12-elf", "-fPIC", "-funwind-tables", "-femulated-tls", "-march=btver2",
+COMMON = ["--target=x86_64-pc-freebsd12-elf", "-fPIE", "-funwind-tables", "-femulated-tls", "-march=btver2",
           "-O3", "-flto=full", "-DNDEBUG", "-ffp-contract=off", "-isysroot", T, *ORBIS,
           "-I" + HERE + "/compat", "-isystem", T + "/include/SDL2", "-include", "orbis_compat.h"]
 

@@ -137,7 +137,8 @@ longest frame.
 | 01.00 | black screen: the host asked for the `opengles2` render driver and stopped; mods could not be loaded (relative paths are rejected) |
 | 01.01 | runs, about 45 fps: the CPU is the limit, most of the game runs in the 65816 interpreter |
 | 01.02 | scripted profile (PGO), link-time optimisation, faster interpreter ROM reads: 59.4 fps in calm play, still drops on heavy moments (leaving a building, opening a chest) |
-| 01.03 | rewind off; not measured yet |
+| 01.03 | rewind off: better, slight drops outdoors (58 to 59 fps) |
+| 01.04 | cheaper thread-local access, PIE code, profiler names the callers of system calls; not measured yet |
 
 ## Legal
 
