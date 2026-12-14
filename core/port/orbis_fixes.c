@@ -12,9 +12,19 @@
 /* FreeBSD numbers CLOCK_MONOTONIC 4; musl passes Linux' 1, which the PS4
  * reads as CLOCK_VIRTUAL (CPU time of the process). */
 int __real_clock_gettime(clockid_t id, struct timespec *ts);
+uint64_t sceKernelReadTsc(void);
+uint64_t sceKernelGetTscFrequency(void);
 int __wrap_clock_gettime(clockid_t id, struct timespec *ts)
 {
-    return __real_clock_gettime(id == 0 ? 0 : 4, ts);
+    if (id == 0) return __real_clock_gettime(0, ts);
+    /* The kernel clock is a system call, and the host asks for the time on
+     * every sound chip access: read the time stamp counter instead. */
+    static uint64_t hz;
+    if (!hz) hz = sceKernelGetTscFrequency();
+    uint64_t t = sceKernelReadTsc();
+    ts->tv_sec = (time_t)(t / hz);
+    ts->tv_nsec = (long)((t % hz) * 1000000000ull / hz);
+    return 0;
 }
 
 /* musl's getcwd/realpath/freopen are stubs or depend on Linux syscalls. */
