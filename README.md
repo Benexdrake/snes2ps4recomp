@@ -49,7 +49,7 @@ Select (sent when you let go).
 | Touch pad + L3 | menu |
 | Touch pad + R1 | save states with pictures |
 | Touch pad + L1 (hold) | fast forward |
-| Touch pad + R3 | rewind (switch it on in `config.ini` first) |
+| Touch pad + R3 | rewind |
 
 ## Requirements
 
