@@ -119,6 +119,9 @@ int __wrap_main(int argc, char **argv)
     mkdir(DATA "/tmp", 0777);        /* no /tmp on the console */
     setenv("TMPDIR", DATA "/tmp", 1);
     setenv("HOME", DATA, 1);
+    /* rewind copies the whole machine (1.2 MB) ten times a second: too much
+     * for the console's CPU */
+    setenv("SNESRECOMP_REWIND", "0", 1);
     orbis_menu_load();
 
     pthread_attr_t attr;

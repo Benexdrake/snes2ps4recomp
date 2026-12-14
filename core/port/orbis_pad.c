@@ -442,9 +442,7 @@ static void update(void)
     if (fast != turbo) { turbo = fast; push_key(SDL_SCANCODE_TAB, SDLK_TAB, 0, fast); }
 
     uint32_t game = raw & ~hidden & ~(uint32_t)ORBIS_PAD_BUTTON_TOUCH_PAD;
-    /* Select is sent when the touch pad is released without a shortcut; with R3
-     * it is held, which is the host's rewind gesture. */
-    if (touch && (raw & ORBIS_PAD_BUTTON_R3)) { touch_used = 1; game |= ORBIS_PAD_BUTTON_TOUCH_PAD; }
+    /* Select is sent when the touch pad is released without a shortcut. */
     if (!touch && was_touch && !touch_used) select_until = SDL_GetTicks() + 60;
     if (pending(select_until)) game |= ORBIS_PAD_BUTTON_TOUCH_PAD;
     send_buttons(game);

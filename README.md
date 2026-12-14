@@ -19,7 +19,7 @@ PC project is only read; everything that gets generated lands in `work/<game>/`.
 
 | Game | PC project | Status |
 |---|---|---|
-| A Link to the Past (Germany) | [ALinkToThePast-Recomp](https://github.com/Benexdrake/ALinkToThePast-Recomp) | Runs; 45 fps in 01.01, 01.02 (speed-up) to be measured |
+| A Link to the Past (Germany) | [ALinkToThePast-Recomp](https://github.com/Benexdrake/ALinkToThePast-Recomp) | Runs; full speed in calm play since 01.02, drops on heavy moments |
 
 ## Download
 
@@ -29,8 +29,8 @@ for private use only.
 
 ## What is built in
 
-- **The PC project's own host:** save states with pictures, rewind, fast forward
-  and its mods (16:9, HUD in the side areas, item switch).
+- **The PC project's own host:** save states with pictures, fast forward and
+  its mods (16:9, HUD in the side areas, item switch).
 - **Video** directly through `sceVideoOut`, drawn on its own thread.
 - **Pad and sound.**
 - **In-game menu** with save/load, FPS display, reset, per-game cheats, mod
@@ -49,7 +49,8 @@ Select (sent when you let go).
 | Touch pad + L3 | menu |
 | Touch pad + R1 | save states with pictures |
 | Touch pad + L1 (hold) | fast forward |
-| Touch pad + R3 | rewind |
+
+Rewind is switched off on the console: it costs too much CPU time.
 
 ## Requirements
 
@@ -89,6 +90,9 @@ link-time optimisation and a profile. `pgo` builds the PC project with
 instrumentation and runs `games/<game>/pgo-script.txt` without a window. Put a
 save state of your own there as `pgo-state.sav` (from the console:
 `saves/save0.sav`), so the profile covers real gameplay.
+
+On a PS4 Pro, turn on **Boost Mode** (system settings, System): it raises the CPU
+clock for apps like this one.
 
 To measure: `python tools/ps4.py prof 5`, and the `orbis: shown ...` lines of
 the log.
@@ -132,7 +136,8 @@ longest frame.
 |---|---|
 | 01.00 | black screen: the host asked for the `opengles2` render driver and stopped; mods could not be loaded (relative paths are rejected) |
 | 01.01 | runs, about 45 fps: the CPU is the limit, most of the game runs in the 65816 interpreter |
-| 01.02 | scripted profile (PGO), link-time optimisation, faster interpreter ROM reads; **speed not measured yet** |
+| 01.02 | scripted profile (PGO), link-time optimisation, faster interpreter ROM reads: 59.4 fps in calm play, still drops on heavy moments (leaving a building, opening a chest) |
+| 01.03 | rewind off; not measured yet |
 
 ## Legal
 
