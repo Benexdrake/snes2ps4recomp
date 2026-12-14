@@ -7,6 +7,7 @@ recompiled game code.
 | Component | License / attribution |
 | --- | --- |
 | snesrecomp runner and host (taken from the PC project at build time) | PolyForm Noncommercial 1.0.0, see `snesrecomp/LICENSE` and `snesrecomp/THIRD_PARTY_ATTRIBUTION.md` in the PC project |
+| `core/patches/ppu-threads.patch`: changes to snesrecomp, with excerpts of its code | [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0), not the MIT license |
 | The PC project's own game code | See its `LICENSE` |
 | OpenOrbis PS4 Toolchain (not included) | See the license in the [OpenOrbis repository](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) |
 
