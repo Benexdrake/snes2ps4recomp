@@ -1,0 +1,24 @@
+# The Legend of Zelda: A Link to the Past (Germany). Paths are relative to the
+# snes2ps4recomp folder.
+project = "../alttp-recomp"     # PC recomp, only read
+rom     = "C:/Roms/Legend of Zelda, The - A Link to the Past (Germany).sfc"
+
+title      = "A Link to the Past Recomp"
+title_id   = "RCDS00001"
+content_id = "IV0000-RCDS00001_00-ALTTPRECOMP00000"
+version    = "01.00"
+cover      = "cover.jpg"        # home screen icon and background (optional)
+
+# In-game menu (touch pad + L3). Labels: capitals, digits, / - : * + < > only.
+[menu]
+cheats = [
+  { label = "CHEAT: ALLE ITEMS", package = "alttp.cheats", feature = "all_items", key = "F9" },
+]
+mods = [
+  { label = "BREITBILD 16:9", package = "alttp.widescreen", feature = "widescreen" },
+  { label = "ITEMWECHSEL L1/R1", package = "alttp.itemswitch", feature = "item_switch" },
+]
+options = [
+  { label = "SPIELANSICHT", package = "alttp.widescreen", feature = "widescreen", option = "world_view", values = ["classic", "wide"], names = ["4:3", "BREIT"] },
+  { label = "HUD", package = "alttp.widescreen", feature = "widescreen", option = "hud_layout", values = ["sides", "classic"], names = ["SEITEN", "ORIGINAL"] },
+]

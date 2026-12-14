@@ -1,0 +1,78 @@
+"""Compiles one game for Orbis from the source list of the PC project.
+Started by snes2ps4.py, which passes the game settings in PS4R_* variables."""
+import hashlib, os, re, shlex, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
+WORK = os.environ["PS4R_WORK"]        # everything written goes here
+T = (os.environ.get("OO_PS4_TOOLCHAIN") or os.path.expanduser("~/.local/share/openorbis-0.5.4/x/OpenOrbis/PS4Toolchain")).replace("\\", "/")
+LLVM = os.path.expanduser("~/.local/share/retcomm/toolchains/cmake-clang-v1/1.0.14/bin").replace("\\", "/")
+OUT = WORK + "/obj"
+os.makedirs(OUT, exist_ok=True)
+
+# Desktop-only parts: the launcher (ImGui/OpenGL) and Generate & rebuild.
+SKIP = re.compile(r"/recomp-ui/|snesrecomp_codegen_host|\.rc$")
+SKIP_INC = re.compile(r"/recomp-ui/|/snesrecomp/host$")
+SKIP_DEF = re.compile(r"-D(RECOMP_)")
+
+
+def split(s):
+    return shlex.split(s.replace("$ ", " ").replace("$:", ":").replace("$$", "$"))
+
+
+# every source keeps the DEFINES/INCLUDES the PC build gives it
+ninja = open(WORK + "/ref/build.ninja", encoding="utf-8").read()
+RULES = {}
+for m in re.finditer(r"\nbuild \S+\.obj: (?:C|CXX)_COMPILER\S* (.+?)(?= \||\n)[^\n]*\n((?:  [^\n]*\n)*)", ninja):
+    src = m.group(1).replace("$ ", " ").replace("$:", ":").replace("\\", "/")
+    if SKIP.search(src):
+        continue
+    v = dict(l.strip().split(" = ", 1) for l in m.group(2).splitlines() if " = " in l)
+    inc = [i for i in split(v.get("INCLUDES", "")) if i != "-isystem" and not SKIP_INC.search(i)]
+    RULES[src] = ([d for d in split(v.get("DEFINES", "")) if not SKIP_DEF.match(d)], inc)
+
+ORBIS = ["-DSNES_ORBIS=1", "-D_GNU_SOURCE", "-D_BSD_SOURCE",
+         *("-DORBIS_%s=\"%s\"" % (k, os.environ["PS4R_" + k]) for k in ("DATA", "NAME"))]
+COMMON = ["--target=x86_64-pc-freebsd12-elf", "-fPIC", "-funwind-tables", "-femulated-tls", "-march=btver2",
+          "-O3", "-DNDEBUG", "-ffp-contract=off", "-isysroot", T, *ORBIS,
+          "-I" + HERE + "/compat", "-isystem", T + "/include/SDL2", "-include", "orbis_compat.h"]
+
+port = [HERE + "/port/" + f for f in sorted(os.listdir(HERE + "/port")) if f.endswith(".c")]
+port += [WORK + "/gen/" + f for f in sorted(os.listdir(WORK + "/gen")) if f.endswith(".c")]
+SOURCES = list(RULES) + port
+
+
+def obj(src):
+    return OUT + "/" + os.path.basename(src) + "." + hashlib.md5(src.encode()).hexdigest()[:6] + ".o"
+
+
+def one(src):
+    o = obj(src)
+    if "--all" not in sys.argv and os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(src):
+        return None
+    d, i = RULES.get(src, ([], []))
+    cpp = src.endswith(".cpp")
+    cmd = [LLVM + ("/clang++" if cpp else "/clang")] + COMMON + d + i
+    cmd += ["-std=gnu++20", "-fexceptions", "-isystem", T + "/include/c++/v1"] if cpp else ["-std=gnu11"]
+    cmd += ["-isystem", T + "/include", "-c", src, "-o", o]
+    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        if os.path.exists(o):
+            os.remove(o)
+        return src, r.stderr
+    return None
+
+
+with ThreadPoolExecutor(os.cpu_count()) as ex:
+    failed = [r for r in ex.map(one, SOURCES) if r]
+with open(WORK + "/errors.txt", "w", encoding="utf-8") as f:
+    for src, err in failed:
+        f.write("=== " + src + "\n" + err + "\n")
+print("sources", len(SOURCES), "failed", len(failed))
+for src, err in failed:
+    errs = [l for l in err.splitlines() if "error:" in l]
+    print(" ", os.path.basename(src), len(errs), "|", re.sub(r"^.*?(error:)", r"\1", errs[0] if errs else "?")[:170])
+with open(WORK + "/objs.rsp", "w", encoding="utf-8") as f:
+    for s in SOURCES:
+        f.write('"' + obj(s) + '"\n')
+sys.exit(1 if failed else 0)

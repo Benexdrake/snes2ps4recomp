@@ -1,0 +1,129 @@
+# snes2ps4recomp
+
+Run statically recompiled Super Nintendo games natively on the **PS4**, built on
+[snesrecomp](https://github.com/RetroPortingToolkit) and the
+[OpenOrbis PS4 Toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain).
+The SNES counterpart of `psx2ps4recomp`.
+
+`snes2ps4recomp` takes a snesrecomp PC project and builds a PS4 pkg from it. The
+PC project is only read; everything that gets generated lands in `work/<game>/`.
+
+| | |
+|---|---|
+| Input | a snesrecomp PC project with generated code, and your own ROM |
+| Output | a PS4 pkg for a jailbroken console |
+| Build host | Windows |
+| Target | PS4 Pro, firmware 11.02, GoldHEN |
+
+## Games
+
+| Game | PC project | Status |
+|---|---|---|
+| A Link to the Past (Germany) | [ALinkToThePast-Recomp](https://github.com/Benexdrake/ALinkToThePast-Recomp) | 01.00 built, **not yet run on a console** |
+
+## Download
+
+There is no download. A pkg contains the recompiled game code and the ROM, so
+none is published here: you build it yourself from your own copy of the game,
+for private use only.
+
+## What is built in
+
+- **The PC project's own host:** save states with pictures, rewind, fast forward
+  and its mods (16:9, HUD in the side areas, item switch).
+- **Video** directly through `sceVideoOut`, drawn on its own thread.
+- **Pad and sound.**
+- **In-game menu** with save/load, FPS display, reset, per-game cheats, mod
+  switches and mod options.
+- **Remote control from the PC** for testing: screenshots, button presses,
+  profiling (`tools/ps4.py`, port 9502).
+
+### Controls
+
+The face buttons sit where they sit on the SNES pad: cross = B, circle = A,
+square = Y, triangle = X. L1/R1 are L/R, Options is Start, a touch pad click is
+Select (sent when you let go).
+
+| Buttons | Action |
+|---|---|
+| Touch pad + L3 | menu |
+| Touch pad + R1 | save states with pictures |
+| Touch pad + L1 (hold) | fast forward |
+| Touch pad + R3 | rewind (switch it on in `config.ini` first) |
+
+## Requirements
+
+- the retcomm Clang toolchain (`cmake-clang-v1` 1.0.14)
+- [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) v0.5.4
+  (another location: set `OO_PS4_TOOLCHAIN`)
+- Git Bash
+- Python 3.11 or newer (with Pillow for a cover image)
+- the PC project of the game, next to this folder, with `src/gen/` generated and
+  its framework patches applied
+- your own ROM
+
+## Quick start
+
+```bash
+cd snes2ps4recomp
+python snes2ps4.py alttp            # build + pkg
+python snes2ps4.py alttp ref build  # again, after the PC project's file list changed
+python snes2ps4.py alttp build --all   # after a header changed
+```
+
+The result is `work/alttp/<content id>.pkg`. Copy it to the console and install
+it there:
+
+```bash
+export MSYS_NO_PATHCONV=1      # Git Bash: keep /data/... as it is
+python tools/ps4.py put work/alttp/<content id>.pkg /data/pkg/<NAME>.pkg
+```
+
+## Adding a game
+
+Create `games/<game>/ps4.toml` (template: `games/alttp/ps4.toml`).
+
+| Field | Meaning |
+|---|---|
+| `project` | path to the PC project |
+| `rom` | your ROM, it goes into the pkg |
+| `title`, `title_id`, `content_id`, `version` | every game needs its own title ID (`RCDS00002`, ...); raise the version with every pkg |
+| `cover` | square image in the game folder, becomes icon and background (not in git) |
+| `[menu]` | `cheats` (a key the game's cheat plugin polls), `mods` (feature on/off) and `options` (feature values); labels may only use capitals, digits, `/ - : * + < >` |
+
+The game needs no PS4-specific code. The PC project is configured (not built) to
+get its source list and compile settings; the launcher (`recomp-ui`) and the
+desktop OpenGL presenter are left out.
+
+## How it works
+
+| Part | File |
+|---|---|
+| Start: files to `/data/recompdev/snes/<game>`, log, 32 MB game thread | `core/port/orbis_main.c` |
+| SDL window/renderer/texture calls to `sceVideoOut`, control server | `core/port/orbis_video.c` |
+| Pad as SDL controller events, shortcuts, menu | `core/port/orbis_pad.c` |
+| Workarounds for the PS4 toolkit (clock, `stat`, `getcwd`, `memcmp`, TLS) | `core/port/orbis_fixes.c` and others |
+
+Everything is hooked with `ld --wrap`, so the framework is neither changed nor
+copied. Shortcuts reach the host as its own keyboard keys (F1 to F11, Tab,
+Ctrl+R).
+
+The log is in `/data/recompdev/snes/<game>/log.txt` (FTP port 2121), start
+markers in `boot.txt`. The line `orbis: shown ...` reports late frames and the
+longest frame.
+
+## Status of 01.00
+
+Compiles, links and packages; the pkg validates. Still to be checked on the
+console: start-up, picture, sound, speed, pad mapping, menu, save states, cheat.
+
+## Legal
+
+You must own the original game. No ROMs, game data, cover art or pkg files are
+part of this project, and none of them may be committed. A built pkg contains
+game code and the ROM and must not be shared.
+
+The original code here is under the [MIT license](LICENSE); the framework and
+toolchain have their own terms, see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This is an unofficial fan
+project, not affiliated with Sony, Nintendo or any game publisher.
