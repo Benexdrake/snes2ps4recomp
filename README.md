@@ -19,7 +19,7 @@ PC project is only read; everything that gets generated lands in `work/<game>/`.
 
 | Game | PC project | Status |
 |---|---|---|
-| A Link to the Past (Germany) | [ALinkToThePast-Recomp](https://github.com/Benexdrake/ALinkToThePast-Recomp) | 01.00 built, **not yet run on a console** |
+| A Link to the Past (Germany) | [ALinkToThePast-Recomp](https://github.com/Benexdrake/ALinkToThePast-Recomp) | 01.01 built, not yet confirmed running |
 
 ## Download
 
@@ -112,10 +112,15 @@ The log is in `/data/recompdev/snes/<game>/log.txt` (FTP port 2121), start
 markers in `boot.txt`. The line `orbis: shown ...` reports late frames and the
 longest frame.
 
-## Status of 01.00
+## Status
 
-Compiles, links and packages; the pkg validates. Still to be checked on the
-console: start-up, picture, sound, speed, pad mapping, menu, save states, cheat.
+| Version | Result on the console |
+|---|---|
+| 01.00 | black screen: the host asked for the `opengles2` render driver and stopped; mods could not be loaded (relative paths are rejected) |
+| 01.01 | both fixed, **not yet run** |
+
+Still to be checked: picture, sound, speed, pad mapping, menu, save states,
+cheat.
 
 ## Legal
 

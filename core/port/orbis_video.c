@@ -498,8 +498,9 @@ int __wrap_SDL_RenderReadPixels(SDL_Renderer *r, const SDL_Rect *q, Uint32 forma
 static void info(SDL_RendererInfo *i)
 {
     memset(i, 0, sizeof *i);
-    i->name = "software";
-    i->flags = SDL_RENDERER_SOFTWARE;
+    /* the host only accepts this driver name */
+    i->name = "opengles2";
+    i->flags = SDL_RENDERER_ACCELERATED;
     i->num_texture_formats = 1;
     i->texture_formats[0] = SDL_PIXELFORMAT_ARGB8888;
 }

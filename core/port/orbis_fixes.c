@@ -104,6 +104,46 @@ void *__wrap_malloc(size_t n) { void *r = __real_malloc(n); note_alloc("malloc",
 void *__wrap_calloc(size_t n, size_t s) { void *r = __real_calloc(n, s); note_alloc("calloc", n * s, r); return r; }
 void *__wrap_realloc(void *p, size_t n) { void *r = __real_realloc(p, n); note_alloc("realloc", n, r); return r; }
 
+/* The console rejects relative paths ("Invalid argument"), and the framework
+ * uses them for its mods, saves and settings: put the data folder in front. */
+static const char *full_path(const char *path, char *buf, size_t n)
+{
+    if (!path || !path[0] || path[0] == '/') return path;
+    while (path[0] == '.' && path[1] == '/') path += 2;
+    snprintf(buf, n, "%s/%s", DATA, strcmp(path, ".") ? path : "");
+    return buf;
+}
+#define FULL(p) char buf_##p[1024]; p = full_path(p, buf_##p, sizeof buf_##p)
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdarg.h>
+
+FILE *__real_fopen(const char *path, const char *mode);
+FILE *__wrap_fopen(const char *path, const char *mode) { FULL(path); return __real_fopen(path, mode); }
+int __real_open(const char *path, int flags, ...);
+int __wrap_open(const char *path, int flags, ...)
+{
+    int mode = 0;
+    if (flags & O_CREAT) { va_list ap; va_start(ap, flags); mode = va_arg(ap, int); va_end(ap); }
+    FULL(path);
+    return __real_open(path, flags, mode);
+}
+int __real_mkdir(const char *path, mode_t mode);
+int __wrap_mkdir(const char *path, mode_t mode) { FULL(path); return __real_mkdir(path, mode); }
+int __real_rename(const char *from, const char *to);
+int __wrap_rename(const char *from, const char *to) { FULL(from); FULL(to); return __real_rename(from, to); }
+int __real_remove(const char *path);
+int __wrap_remove(const char *path) { FULL(path); return __real_remove(path); }
+int __real_unlink(const char *path);
+int __wrap_unlink(const char *path) { FULL(path); return __real_unlink(path); }
+int __real_rmdir(const char *path);
+int __wrap_rmdir(const char *path) { FULL(path); return __real_rmdir(path); }
+int __real_access(const char *path, int how);
+int __wrap_access(const char *path, int how) { FULL(path); return __real_access(path, how); }
+DIR *__real_opendir(const char *path);
+DIR *__wrap_opendir(const char *path) { FULL(path); return __real_opendir(path); }
+
 /* stat: the PS4 kernel fills FreeBSD's layout, the toolkit's headers describe
  * another one (modification time 8 bytes further on): save states showed 1970
  * and file sizes were wrong. Translate. */
@@ -142,6 +182,7 @@ int __real_stat(const char *path, void *buf);
 int __wrap_stat(const char *path, struct stat *st)
 {
     union stat_buffer b;
+    FULL(path);
     int rc = __real_stat(path, &b);
     if (!rc) from_kernel(&b.k, st);
     return rc;
@@ -150,6 +191,7 @@ int __real_lstat(const char *path, void *buf);
 int __wrap_lstat(const char *path, struct stat *st)
 {
     union stat_buffer b;
+    FULL(path);
     int rc = __real_lstat(path, &b);
     if (!rc) from_kernel(&b.k, st);
     return rc;
